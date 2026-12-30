@@ -77,7 +77,7 @@ def _no_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
     obj: dict[str, object] = {}
     for key, value in pairs:
         if key in obj:
-            raise InputError(f"duplicate JSON key: {key}")
+            raise InputError("duplicate JSON key")
         obj[key] = value
     return obj
 

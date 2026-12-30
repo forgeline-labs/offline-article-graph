@@ -222,6 +222,20 @@ class ErrorHandlingTests(unittest.TestCase):
                     completed = run_app("analyze", path, "--source", "A", "--target", "A")
                     self.assert_exit(2, completed)
 
+    def test_duplicate_key_diagnostic_does_not_echo_the_key(self) -> None:
+        cases = {
+            "lone surrogate": b'{"\\ud800":0,"\\ud800":1}',
+            "sensitive text": b'{"PRIVATE_SENTINEL":0,"PRIVATE_SENTINEL":1}',
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            for name, content in cases.items():
+                with self.subTest(name=name):
+                    path = Path(directory) / "duplicate.json"
+                    path.write_bytes(content)
+                    completed = run_app("analyze", path, "--source", "A", "--target", "A")
+                    self.assert_exit(2, completed)
+                    self.assertEqual(completed.stderr, "error: duplicate JSON key\n")
+
     def test_invalid_utf8_exits_two(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "bad-encoding.json"
