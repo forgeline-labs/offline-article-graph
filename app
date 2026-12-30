@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 
 from article_graph import analyze
@@ -26,6 +27,13 @@ class _Parser(argparse.ArgumentParser):
 
     def error(self, message: str) -> None:  # type: ignore[override]
         raise SystemExit(_report(2, message))
+
+    def _print_message(self, message: str, file=None) -> None:
+        # --help and --version print through here; argparse hides write errors.
+        if file is None or file is not sys.stdout:
+            super()._print_message(message, file)
+        elif exit_code := _write_stdout(message):
+            raise SystemExit(exit_code)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -69,6 +77,17 @@ def _report(exit_code: int, message: object) -> int:
     return exit_code
 
 
+def _write_stdout(text: str) -> int:
+    try:
+        sys.stdout.write(text)
+        sys.stdout.flush()
+    except OSError as exc:
+        # Send what is still buffered to devnull so the flush at shutdown succeeds.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return _report(3, f"cannot write output: {exc.strerror or 'write failed'}")
+    return 0
+
+
 def _reject_constant(value: str) -> None:
     raise InputError(f"invalid JSON constant: {value}")
 
@@ -77,7 +96,7 @@ def _no_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
     obj: dict[str, object] = {}
     for key, value in pairs:
         if key in obj:
-            raise InputError(f"duplicate JSON key: {key}")
+            raise InputError("duplicate JSON key")
         obj[key] = value
     return obj
 
@@ -154,8 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     except (InputError, ValueError) as exc:
         return _report(2, exc)
 
-    sys.stdout.write(json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n")
-    return 0
+    return _write_stdout(json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n")
 
 
 if __name__ == "__main__":
