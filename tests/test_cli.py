@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -274,6 +276,35 @@ class ErrorHandlingTests(unittest.TestCase):
             path = write_json(directory, GRAPH_AB)
             completed = run_app("analyze", path, "-s", "A", "-t", "B")
         self.assert_exit(2, completed)
+
+
+@unittest.skipUnless(os.path.exists("/dev/full"), "/dev/full is not available")
+class StdoutFailureTests(unittest.TestCase):
+    def test_stdout_write_failure_is_io_error(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = write_json(directory, {"nodes": ["A"], "edges": []})
+            cases = [
+                ("analyze", str(path), "--source", "A", "--target", "A"),
+                ("--help",),
+                ("--version",),
+                ("analyze", "--help"),
+            ]
+            # Buffered output fails on flush; unbuffered output fails on write.
+            for arguments in cases:
+                for unbuffered in ("", "1"):
+                    with self.subTest(arguments=arguments, unbuffered=unbuffered):
+                        with open("/dev/full", "wb") as full:
+                            completed = subprocess.run(
+                                [sys.executable, str(APP), *arguments],
+                                stdout=full,
+                                stderr=subprocess.PIPE,
+                                text=True,
+                                encoding="utf-8",
+                                env={**os.environ, "PYTHONUNBUFFERED": unbuffered},
+                                check=False,
+                            )
+                        self.assertEqual(completed.returncode, 3, completed.stderr)
+                        self.assertRegex(completed.stderr, r"\Aerror: cannot write output: .+\n\Z")
 
 
 class CliContractTests(unittest.TestCase):
